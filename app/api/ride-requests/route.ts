@@ -3,7 +3,6 @@ import {NextResponse} from 'next/server';
 import {currentAccount} from '../../../lib/account';
 import {isAdmin} from '../../../lib/auth';
 import {db} from '../../../lib/db';
-import {dispatchRide} from '../../../lib/dispatch';
 import {sameOrigin} from '../../../lib/http';
 import {priceTrip} from '../../../lib/pricing';
 import {routeMetrics} from '../../../lib/routes';
@@ -33,6 +32,8 @@ export async function POST(req: Request) {
     const fare = metrics ? priceTrip(metrics.distanceMiles, metrics.durationMinutes, !!input.airport, String(input.date), String(input.time)) : null;
     const paymentMethod = input.paymentMethod === 'cash' ? 'cash' : 'card';
     const prepay = prepayEnabled();
+    if (!prepay) return NextResponse.json({error:'Secure online booking is not available yet. Please call A2B to arrange your ride.'},{status:503});
+    if (!account.user.email_confirmed_at) return NextResponse.json({error:'Confirm your email before booking.'},{status:403});
     if (prepay && paymentMethod === 'cash') return NextResponse.json({error:'Cash bookings are unavailable until card-hold protection is configured. Please choose card.'},{status:409});
     if (prepay && (!fare || !metrics)) return NextResponse.json({error:'A verified route quote is required before payment.'},{status:422});
     if (prepay && input.quotedFareCents !== fare?.totalCents) return NextResponse.json({error:'Your fare changed or expired. Please calculate your fare again.'},{status:409});
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
     };
     const service = db(), {data, error} = await service.from('ride_requests').insert(row).select('id,fare_estimate_cents,distance_miles,ride_tier').single();
     if (error) throw error;
-    if (fare && !prepay) await dispatchRide(service, {...row, id: data.id}).catch(error => console.error('Dispatch offer creation failed', error instanceof Error ? error.message : error));
+    // Dispatch is performed only by the verified Stripe webhook.
     return NextResponse.json({id: data.id, fareEstimateCents: data.fare_estimate_cents, distanceMiles: data.distance_miles, rideTier: data.ride_tier, quotePending: !fare, paymentReady: prepay, when: instant ? 'now' : 'scheduled'}, {status: 201});
   } catch (error) {
     console.error('Ride request failed', error instanceof Error ? error.message : error);
