@@ -8,6 +8,7 @@ export async function dispatchRide(db:SupabaseClient,ride:any){
   if(!pool.length)pool=drivers;
   const ranked=pool.map(d=>({...d,distance:ride.pickup_lat&&ride.pickup_lng&&d.latitude&&d.longitude?miles(Number(d.latitude),Number(d.longitude),Number(ride.pickup_lat),Number(ride.pickup_lng)):999,tierRank:ride.ride_tier==='premium'?(d.tier==='top'?0:d.tier==='standard'?1:2):(d.tier==='developing'?0:d.tier==='standard'?1:2)})).sort((a,b)=>a.tierRank-b.tierRank||a.distance-b.distance).slice(0,5);
   const now=new Date().toISOString();
-  await db.from('ride_offers').insert(ranked.map((d,i)=>({ride_request_id:ride.id,driver_id:d.id,priority:i+1,status:'Offered'})));
+  const {error}=await db.from('ride_offers').upsert(ranked.map((d,i)=>({ride_request_id:ride.id,driver_id:d.id,priority:i+1,status:'Offered'})),{onConflict:'ride_request_id,driver_id',ignoreDuplicates:true});
+  if(error)throw error;
   await db.from('drivers').update({last_offer_at:now}).in('id',ranked.map(d=>d.id));
 }
