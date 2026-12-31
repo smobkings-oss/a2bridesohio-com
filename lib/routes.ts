@@ -1,15 +1,23 @@
 type VerifiedAddress={formattedAddress:string;lat:number;lng:number};
-const detailed=(v:unknown)=>v==='PREMISE'||v==='SUB_PREMISE';
 function mapsKey(){const key=process.env.GOOGLE_MAPS_API_KEY;if(!key)throw new Error('Route pricing is not configured yet.');return key;}
 async function verifyAddress(input:string,label:string,key:string):Promise<VerifiedAddress>{
  const error=()=>new Error(`Enter a valid full ${label} street address with house or building number, street, city and state.`);
  const address=input.trim();if(address.length<8||address.length>300||!(/\d/.test(address)))throw error();
- const r=await fetch('https://addressvalidation.googleapis.com/v1:validateAddress',{method:'POST',signal:AbortSignal.timeout(8000),headers:{'content-type':'application/json','X-Goog-Api-Key':key},body:JSON.stringify({address:{addressLines:[address]}}),cache:'no-store'});
+ const url=new URL('https://maps.googleapis.com/maps/api/geocode/json');url.searchParams.set('address',address);url.searchParams.set('key',key);
+ const r=await fetch(url,{signal:AbortSignal.timeout(8000),cache:'no-store'});
  if(!r.ok)throw new Error('Address verification is temporarily unavailable. Please call A2B.');
- const j=await r.json(),result=j.result,v=result?.verdict,a=result?.address,g=result?.geocode?.location;
- const components=a?.addressComponents;
- if(!v?.addressComplete||!detailed(v.inputGranularity)||!detailed(v.validationGranularity)||!detailed(v.geocodeGranularity)||v.hasUnconfirmedComponents||v.hasReplacedComponents||!Array.isArray(components)||!components.some((c:{componentType:string})=>c.componentType==='street_number')||!components.some((c:{componentType:string})=>c.componentType==='route')||typeof a.formattedAddress!=='string'||!Number.isFinite(g?.latitude)||!Number.isFinite(g?.longitude))throw error();
- return{formattedAddress:a.formattedAddress,lat:g.latitude,lng:g.longitude};
+ const j=await r.json();
+ if(j.status!=='OK'&&j.status!=='ZERO_RESULTS')throw new Error('Address verification is temporarily unavailable. Please call A2B.');
+ type Component={long_name:string;short_name:string;types:string[]};
+ type Result={formatted_address:string;partial_match?:boolean;types:string[];address_components:Component[];geometry:{location_type:string;location:{lat:number;lng:number}}};
+ const results:Result[]=Array.isArray(j.results)?j.results:[];
+ const result=results.find(x=>{
+  const number=x.address_components?.find(c=>c.types.includes('street_number'));const route=x.address_components?.find(c=>c.types.includes('route'));
+  const houseMatched=number&&address.toLowerCase().split(/[^a-z0-9-]+/).includes(number.long_name.toLowerCase());
+  return !x.partial_match&&houseMatched&&!!route&&x.geometry?.location_type==='ROOFTOP'&&x.types?.some(t=>['street_address','premise','subpremise','establishment','point_of_interest'].includes(t))&&Number.isFinite(x.geometry.location.lat)&&Number.isFinite(x.geometry.location.lng);
+ });
+ if(!result||!result.formatted_address)throw error();
+ return{formattedAddress:result.formatted_address,lat:result.geometry.location.lat,lng:result.geometry.location.lng};
 }
 export async function reversePickup(lat:number,lng:number){
  if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw new Error('Invalid location.');
