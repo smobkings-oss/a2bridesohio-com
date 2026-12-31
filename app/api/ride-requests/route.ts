@@ -28,7 +28,8 @@ export async function POST(req: Request) {
     const pickup = String(input.pickup).trim().slice(0, 300), dropoff = String(input.dropoff).trim().slice(0, 300);
     if (pickup.length < 5 || dropoff.length < 5 || pickup.toLowerCase() === dropoff.toLowerCase()) return NextResponse.json({error: 'Enter two different full addresses.'}, {status: 400});
     const stops = Array.isArray(input.stops) ? input.stops.map((stop: unknown) => String(stop).trim()).filter(Boolean).slice(0, 4) : [];
-    const metrics = await routeMetrics(pickup, dropoff, stops).catch(() => null);
+    let metrics: Awaited<ReturnType<typeof routeMetrics>>;
+    try { metrics = await routeMetrics(pickup, dropoff, stops); } catch(e) { return NextResponse.json({error:e instanceof Error?e.message:'Verified street addresses are required.'},{status:422}); }
     const fare = metrics ? priceTrip(metrics.distanceMiles, metrics.durationMinutes, !!input.airport, String(input.date), String(input.time)) : null;
     const paymentMethod = input.paymentMethod === 'cash' ? 'cash' : 'card';
     const prepay = prepayEnabled();
@@ -42,9 +43,9 @@ export async function POST(req: Request) {
       name: account.profile.name,
       phone: account.profile.phone,
       email: account.user.email || '',
-      pickup,
-      dropoff,
-      stops,
+      pickup:metrics.pickupAddress,
+      dropoff:metrics.dropoffAddress,
+      stops:metrics.stopAddresses,
       ride_date: input.date,
       ride_time: input.time,
       passengers,
