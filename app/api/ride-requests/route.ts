@@ -8,6 +8,7 @@ import {sameOrigin} from '../../../lib/http';
 import {priceTrip} from '../../../lib/pricing';
 import {routeMetrics} from '../../../lib/routes';
 import {easternPlusMinutes} from '../../../lib/eastern';
+import {prepayEnabled} from '../../../lib/booking-config';
 
 export async function POST(req: Request) {
   try {
@@ -30,6 +31,10 @@ export async function POST(req: Request) {
     const metrics = await routeMetrics(pickup, dropoff, stops).catch(() => null);
     const fare = metrics ? priceTrip(metrics.distanceMiles, metrics.durationMinutes, !!input.airport, String(input.date), String(input.time)) : null;
     const paymentMethod = input.paymentMethod === 'cash' ? 'cash' : 'card';
+    const prepay = prepayEnabled();
+    if (prepay && paymentMethod === 'cash') return NextResponse.json({error:'Cash bookings are unavailable until card-hold protection is configured. Please choose card.'},{status:409});
+    if (prepay && (!fare || !metrics)) return NextResponse.json({error:'A verified route quote is required before payment.'},{status:422});
+    if (prepay && input.quotedFareCents !== fare?.totalCents) return NextResponse.json({error:'Your fare changed or expired. Please calculate your fare again.'},{status:409});
     const instant = input.when === 'now';
     const notesPrefix = instant ? '[INSTANT HOP] ' : String(input.notes || '').includes('[SCHEDULED]') ? '' : '[SCHEDULED] ';
     const row = {
@@ -54,15 +59,16 @@ export async function POST(req: Request) {
       pickup_lng: metrics?.pickupLng ?? null,
       ride_tier: fare?.rideTier || 'unquoted',
       payment_method: paymentMethod,
-      status: 'New',
-      fare_locked: false,
+      status: prepay ? 'Awaiting Payment' : 'New',
+      fare_locked: prepay,
+      locked_fare_cents: prepay ? fare!.totalCents : null,
       payment_status: paymentMethod === 'cash' ? 'cash_due' : 'unpaid',
       public_token: randomBytes(24).toString('hex'),
     };
     const service = db(), {data, error} = await service.from('ride_requests').insert(row).select('id,fare_estimate_cents,distance_miles,ride_tier').single();
     if (error) throw error;
-    if (fare) await dispatchRide(service, {...row, id: data.id}).catch(error => console.error('Dispatch offer creation failed', error instanceof Error ? error.message : error));
-    return NextResponse.json({id: data.id, fareEstimateCents: data.fare_estimate_cents, distanceMiles: data.distance_miles, rideTier: data.ride_tier, quotePending: !fare, when: instant ? 'now' : 'scheduled'}, {status: 201});
+    if (fare && !prepay) await dispatchRide(service, {...row, id: data.id}).catch(error => console.error('Dispatch offer creation failed', error instanceof Error ? error.message : error));
+    return NextResponse.json({id: data.id, fareEstimateCents: data.fare_estimate_cents, distanceMiles: data.distance_miles, rideTier: data.ride_tier, quotePending: !fare, paymentReady: prepay, when: instant ? 'now' : 'scheduled'}, {status: 201});
   } catch (error) {
     console.error('Ride request failed', error instanceof Error ? error.message : error);
     return NextResponse.json({error: 'Unable to save your ride request. Please try again or contact A2B.'}, {status: 500});
