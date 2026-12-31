@@ -23,7 +23,7 @@ export async function POST(req:Request){
     const key=process.env.STRIPE_SECRET_KEY;
     if(!key||!process.env.STRIPE_WEBHOOK_SECRET)return privateJson({error:'Online card payment is temporarily unavailable. Choose cash or contact A2B.'},{status:503});
     const stripe=new Stripe(key);
-    if(data.stripe_checkout_session_id&&data.payment_status==='pending'){
+    if(data.stripe_checkout_session_id){
       const existing=await stripe.checkout.sessions.retrieve(data.stripe_checkout_session_id).catch(()=>null);
       if(!existing)return privateJson({error:'Your existing checkout could not be verified. Try again shortly.'},{status:503});
       if(existing.status==='open'&&existing.url)return privateJson({url:existing.url});
@@ -39,7 +39,6 @@ export async function POST(req:Request){
       line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:data.locked_fare_cents,product_data:{name:'A2B RIDES transportation',description:`Ride ${data.id}`}}}],
       metadata:{ride_request_id:String(data.id),passenger_id:account.user.id},
       payment_intent_data:{description:`A2B RIDES ${data.id}`,metadata:{ride_request_id:String(data.id),passenger_id:account.user.id}},
-      expires_at:Math.floor(Date.now()/1000)+45*60,
       success_url:`${origin}/passenger?payment=success`,
       cancel_url:`${origin}/passenger?payment=canceled`,
     },{idempotencyKey:`ride-${data.id}-${data.locked_fare_cents}-${data.stripe_checkout_session_id||'first'}`});
