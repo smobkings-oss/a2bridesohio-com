@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {easternPlusMinutes} from '../../lib/eastern';
 
 type Trip={pickup:string;dropoff:string;date:string;time:string;passengers:string;notes:string;when:'now'|'scheduled';paymentMethod:'card'|'cash'};
-type Quote={total:number;distanceMiles:number;durationMinutes:number};
+type Quote={total:number;distanceMiles:number;durationMinutes:number;pickupAddress:string;dropoffAddress:string};
 type Account={id:string;name:string;role:string};
 const empty:Trip={pickup:'',dropoff:'',date:'',time:'',passengers:'1',notes:'',when:'now',paymentMethod:'card'};
 const draftKey='a2b:pending-ride';
@@ -14,7 +14,9 @@ export default function Ride(){
  const [trip,setTrip]=useState<Trip>(empty),[account,setAccount]=useState<Account|null|undefined>(undefined);
  const [quote,setQuote]=useState<Quote|null>(null),[quoteBusy,setQuoteBusy]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [saved,setSaved]=useState<{id:string;paymentReady?:boolean;fareEstimateCents?:number}|null>(null),[details,setDetails]=useState(false);
- const [prepay,setPrepay]=useState(false);
+ const [prepay,setPrepay]=useState(false),[locating,setLocating]=useState(false);
+ function useGps(){if(!navigator.geolocation){setMessage('Location is not supported. Enter your street address.');return;}setLocating(true);setMessage('Looking for your pickup address…');navigator.geolocation.getCurrentPosition(async pos=>{try{const r=await fetch('/api/pickup-location',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({lat:pos.coords.latitude,lng:pos.coords.longitude})});const j=await r.json();if(!r.ok||!j.pickup)throw new Error(j.error||'Could not find an address.');change('pickup',j.pickup);setMessage('Check that the suggested pickup street address is correct before requesting a fare.');}catch(e){setMessage(e instanceof Error?e.message:'Enter your pickup address manually.')}finally{setLocating(false)}},()=>{setLocating(false);setMessage('Location permission is unavailable. Enter your full street address.')},{enableHighAccuracy:true,timeout:12000,maximumAge:0});}
+
  useEffect(()=>{
   const p=new URLSearchParams(location.search);if(p.get('tab')==='trips'){location.replace('/passenger');return;}
   let restored:Trip|null=null;
@@ -36,13 +38,14 @@ export default function Ride(){
   <div className="a2b-book-shell"><p className="a2b-kicker">YOUR RIDE. YOUR WAY.</p><h1>Where to?</h1><p className="a2b-subtle">$15 for the first 10 miles · $1.25/mile after</p>
   {saved?<section className="a2b-book-card"><h2>{saved.paymentReady?'Finish your booking':'Ride requested'}</h2><p>{message}</p>{saved.paymentReady&&<><strong>{currency((saved.fareEstimateCents||0)/100)}</strong><button type="button" className="a2b-primary" disabled={busy} onClick={()=>pay(saved.id)}>Continue to Stripe</button></>}<Link className="a2b-secondary" href="/passenger">View my ride</Link></section>:<>
   <form className="a2b-book-card" onSubmit={getQuote}><fieldset disabled={quoteBusy||busy}><legend className="sr-only">Trip details</legend><div className="a2b-toggle"><button type="button" aria-pressed={trip.when==='now'} onClick={()=>change('when','now')}>Ride now</button><button type="button" aria-pressed={trip.when==='scheduled'} onClick={()=>change('when','scheduled')}>Schedule</button></div>
-    <label>Pickup address<input required minLength={5} maxLength={300} placeholder="Street, city, state" value={trip.pickup} onChange={e=>change('pickup',e.target.value)}/></label>
-    <label>Destination<input required minLength={5} maxLength={300} placeholder="Where are you heading?" value={trip.dropoff} onChange={e=>change('dropoff',e.target.value)}/></label>
+    <label>Pickup address<input required minLength={5} maxLength={300} placeholder="House number, street, city, state" value={trip.pickup} onChange={e=>change('pickup',e.target.value)}/></label>
+    <button type="button" className="a2b-text-button" onClick={useGps} disabled={locating||quoteBusy||busy}>{locating?'Finding your location…':'Use my phone location'}</button>
+    <label>Destination<input required minLength={5} maxLength={300} placeholder="House number, street, city, state" value={trip.dropoff} onChange={e=>change('dropoff',e.target.value)}/></label>
     {trip.when==='scheduled'&&<div className="a2b-form-grid"><label>Pickup date<input required type="date" value={trip.date} onChange={e=>change('date',e.target.value)}/></label><label>Time (Eastern)<input required type="time" value={trip.time} onChange={e=>change('time',e.target.value)}/></label></div>}
     <button type="button" className="a2b-text-button" aria-expanded={details} onClick={()=>setDetails(v=>!v)}>{details?'Hide trip details':'+ Passengers or special requests'}</button>
     {details&&<><label>Passengers<select value={trip.passengers} onChange={e=>change('passengers',e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Notes<textarea maxLength={900} value={trip.notes} onChange={e=>change('notes',e.target.value)} placeholder="Luggage, pickup instructions…"/></label></>}
-    <button className="a2b-primary" disabled={quoteBusy||busy}>{quoteBusy?'Calculating…':'Get my fare'}</button></fieldset></form>
-  {quote&&<section className="a2b-book-card a2b-quote"><p className="a2b-kicker">YOUR ROUTE ESTIMATE</p><div className="a2b-quote-value">{currency(quote.total)}</div><p>{quote.distanceMiles.toFixed(1)} mi · about {Math.round(quote.durationMinutes)} min</p>
+    <button className="a2b-primary" disabled={quoteBusy||busy||locating}>{quoteBusy?'Calculating…':'Get my fare'}</button></fieldset></form>
+  {quote&&<section className="a2b-book-card a2b-quote"><p className="a2b-kicker">YOUR ROUTE ESTIMATE</p><div className="a2b-quote-value">{currency(quote.total)}</div><p>{quote.distanceMiles.toFixed(1)} mi · about {Math.round(quote.durationMinutes)} min</p><p><strong>Pickup:</strong> {quote.pickupAddress}<br/><strong>Destination:</strong> {quote.dropoffAddress}</p><p className="a2b-subtle">Check both addresses before requesting your ride.</p>
     {account===undefined?<p>Checking your account…</p>:account?.role==='passenger'?<><label>Payment method<select value={trip.paymentMethod} disabled={busy} onChange={e=>setTrip(t=>({...t,paymentMethod:e.target.value as Trip['paymentMethod']}))}><option value="card">{prepay?'Pay online now':'Pay online after confirmation'}</option>{!prepay&&<option value="cash">Pay cash</option>}</select></label>
     <p className="a2b-subtle">{prepay?'Confirm your fare in secure Stripe checkout. Your ride is dispatched only after payment is verified.':'Dispatch confirms your fare and availability. Card payment opens after confirmation.'}</p>
     <button type="button" className="a2b-primary" disabled={busy} onClick={request}>{busy?'Please wait…':prepay?'Book & pay securely':'Request this ride'}</button></>:<><p>Sign in or create a passenger account to request this ride.</p><Link className="a2b-primary" href="/account?next=/ride" onClick={signin}>Continue to sign in</Link></>}
