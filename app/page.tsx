@@ -1,52 +1,26 @@
 import Link from 'next/link';
-
-const services = [
-  ['HOP NOW', 'Request an instant pickup. Nearby A2B drivers get the trip and you track it from the rider app.'],
-  ['SCHEDULED RIDES', 'Lock a date and time for work, medical visits, nights out and airport runs.'],
-  ['AIRPORT', 'Pre-arranged and last-minute service to DTW, CLE, CMH, TOL and other regional airports.'],
-  ['MEDICAL', 'One-way or round-trip transportation for appointments, procedures and treatment.'],
-  ['LONG DISTANCE', 'Comfortable one-way, round-trip and multi-day travel across Ohio, Michigan and beyond.'],
-  ['DIRECT SUPPORT', 'Call or text A2B directly when plans change or you need help with a booking.'],
-];
+import { a2bCover } from './components/A2BCover';
 
 export default function Home() {
-  return (
-    <main>
-      <section className="hero">
-        <div className="shell" style={{textAlign: 'center', paddingBlock: 72}}>
-          <div className="eyebrow">PROFESSIONAL RIDES ACROSS OHIO &amp; MICHIGAN</div>
-          <h1 style={{fontSize: 'clamp(3.4rem,10vw,7.5rem)', margin: '18px 0 20px'}}>HOP ON.<br /><span className="gold">OR SCHEDULE.</span></h1>
-          <p className="muted" style={{fontSize: 20, maxWidth: 720, margin: '0 auto 30px'}}>Instant hop-on rides and scheduled pickups with live estimates, tracking and direct A2B support.</p>
-          <div style={{display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap'}}>
-            <Link className="btn btn-gold" href="/rider/">Hop On Now</Link>
-            <Link className="btn btn-outline" href="/rider/">Schedule a Ride</Link>
-            <a className="btn btn-outline" href="sms:14194555181">Text 419-455-5181</a>
-          </div>
-          <p className="muted" style={{marginTop: 18, fontSize: 14}}>Available 24/7 • Instant or reservation • Final fare confirmed before payment</p>
+  return <main className="a2b-home">
+    <section className="a2b-hero shell">
+      <div className="a2b-intro">
+        <p className="a2b-kicker">LOCAL &amp; LONG-DISTANCE RIDES</p>
+        <h1>Your ride.<br/><span>Your way.</span></h1>
+        <p>From across town to across state lines. Get a route-based fare estimate before you request a ride.</p>
+        <div className="a2b-actions">
+          <Link className="a2b-primary" href="/ride">Get a ride</Link>
+          <Link className="a2b-secondary" href="/ride?mode=scheduled">Schedule for later</Link>
         </div>
-      </section>
-      <section id="services" className="shell section">
-        <div className="eyebrow">SERVICES</div>
-        <h2 style={{fontSize: 'clamp(2.2rem,6vw,3.8rem)', margin: '10px 0 28px'}}>ONE APP FOR NOW AND LATER.</h2>
-        <div className="grid3">{services.map(([title, description]) => <article className="panel service-card" key={title}><h3 className="gold">{title}</h3><p className="muted">{description}</p></article>)}</div>
-      </section>
-      <section style={{background: '#0b0b0b', paddingBlock: 72}}>
-        <div className="shell grid2">
-          <div>
-            <div className="eyebrow">HOW IT WORKS</div>
-            <h2 style={{fontSize: 42}}>HOP IN MINUTES. PLAN AHEAD WHEN YOU NEED TO.</h2>
-            <p className="muted">Choose Hop Now or pick a date and time. See the estimate, send the request, and track status in your passenger dashboard. Pay securely only after the final fare is locked.</p>
-          </div>
-          <div className="panel" style={{padding: 26}}>
-            <ol style={{margin: 0, paddingLeft: 22}}>
-              <li style={{marginBottom: 14}}>Open the Hop app and enter pickup and dropoff.</li>
-              <li style={{marginBottom: 14}}>Ride now, or schedule a later window.</li>
-              <li>Track the trip and pay after the fare is confirmed.</li>
-            </ol>
-            <Link className="btn btn-gold" style={{marginTop: 22}} href="/rider/">Open Rider App</Link>
-          </div>
-        </div>
-      </section>
-    </main>
-  );
+        <div className="a2b-contact"><a href="tel:+14194555181">Call 419-455-5181</a><a href="sms:+14194555181">Text A2B</a></div>
+        <div className="a2b-rate"><strong>$15</strong><span>First 10 miles<br/>$1.25 per additional mile</span></div>
+      </div>
+      <figure className="a2b-cover"><img src={a2bCover} alt="A2B RIDES promotional artwork featuring Ken and his black Hyundai Elantra" /></figure>
+    </section>
+    <section id="services" className="shell a2b-services">
+      <h2>Where we ride</h2>
+      <p>Toledo · Fremont · Tiffin · Findlay · Sandusky · Detroit and surrounding areas</p>
+      <div className="a2b-actions"><Link href="/ride" className="a2b-primary">See your fare</Link><Link href="/passenger" className="a2b-secondary">My rides</Link><Link href="/driver" className="a2b-secondary">Driver dashboard</Link></div>
+    </section>
+  </main>;
 }
