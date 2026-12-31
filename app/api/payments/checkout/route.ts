@@ -18,7 +18,7 @@ export async function POST(req:Request){
     if(data.payment_status==='paid')return privateJson({error:'Ride is already paid'},{status:409});
     if(data.payment_status==='refunded')return privateJson({error:'This ride was refunded. Contact A2B to arrange payment.'},{status:409});
     const key=process.env.STRIPE_SECRET_KEY;
-    if(!key)return privateJson({error:'Online card payment is temporarily unavailable. Choose cash or contact A2B.'},{status:503});
+    if(!key||!process.env.STRIPE_WEBHOOK_SECRET)return privateJson({error:'Online card payment is temporarily unavailable. Choose cash or contact A2B.'},{status:503});
     const stripe=new Stripe(key);
     if(data.stripe_checkout_session_id&&data.payment_status==='pending'){
       const existing=await stripe.checkout.sessions.retrieve(data.stripe_checkout_session_id).catch(()=>null);
