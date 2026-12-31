@@ -29,3 +29,9 @@ create index if not exists ride_requests_driver_idx on ride_requests(assigned_dr
 create index if not exists driver_applications_created_at_idx on driver_applications(created_at desc);
 create index if not exists drivers_dispatch_idx on drivers(status,tier,last_location_at desc);
 create index if not exists ride_offers_driver_idx on ride_offers(driver_id,status,priority);
+
+-- Explicit passenger-consented sharing; never expose rider information or permanent driver location.
+alter table ride_requests add column if not exists arrival_at timestamptz;
+alter table ride_requests add column if not exists share_token text;
+alter table ride_requests add column if not exists share_expires_at timestamptz;
+create unique index if not exists ride_requests_share_token_idx on ride_requests(share_token) where share_token is not null;
