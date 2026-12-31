@@ -14,9 +14,9 @@ async function verifyAddress(input:string,label:string,key:string):Promise<Verif
  const result=results.find(x=>{
   const number=x.address_components?.find(c=>c.types.includes('street_number'));const route=x.address_components?.find(c=>c.types.includes('route'));
   const houseMatched=number&&address.toLowerCase().split(/[^a-z0-9-]+/).includes(number.long_name.toLowerCase());
-  return !x.partial_match&&houseMatched&&!!route&&x.geometry?.location_type==='ROOFTOP'&&x.types?.some(t=>['street_address','premise','subpremise','establishment','point_of_interest'].includes(t))&&Number.isFinite(x.geometry.location.lat)&&Number.isFinite(x.geometry.location.lng);
+  return !x.partial_match&&houseMatched&&!!route&&['ROOFTOP','RANGE_INTERPOLATED'].includes(x.geometry?.location_type)&&x.types?.some(t=>['street_address','premise','subpremise','establishment','point_of_interest'].includes(t))&&Number.isFinite(x.geometry.location.lat)&&Number.isFinite(x.geometry.location.lng);
  });
- if(!result||!result.formatted_address)throw error();
+ if(!result||!result.formatted_address){console.warn('Street validation rejected',{status:j.status,resultCount:results.length,details:results.slice(0,2).map(x=>({partial:!!x.partial_match,types:x.types,accuracy:x.geometry?.location_type,componentTypes:x.address_components?.flatMap(c=>c.types),houseMatched:!!x.address_components?.find(c=>c.types.includes('street_number')&&address.toLowerCase().split(/[^a-z0-9-]+/).includes(c.long_name.toLowerCase()))}))});throw error();}
  return{formattedAddress:result.formatted_address,lat:result.geometry.location.lat,lng:result.geometry.location.lng};
 }
 export async function reversePickup(lat:number,lng:number){
