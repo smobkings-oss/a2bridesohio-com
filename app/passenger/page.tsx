@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import ProfilePhoto from '../components/ProfilePhoto';
+import PassengerTracking from '../components/PassengerTracking';
 
 export default function Passenger() {
   const router = useRouter();
@@ -30,7 +31,7 @@ export default function Passenger() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 15000);
+    const timer = setInterval(load, 5000);
     return () => clearInterval(timer);
   }, []);
 
@@ -99,6 +100,7 @@ export default function Passenger() {
                   </div>
                 )}
                 <div className="gold">to {ride.dropoff}</div>
+                {['Assigned','En Route','Arrived','In Progress'].includes(ride.status)&&<PassengerTracking rideId={ride.id}/>}
                 <p className="muted">{String(ride.notes || '').includes('[INSTANT HOP]') ? 'Instant hop' : 'Scheduled'} · {ride.ride_date} at {String(ride.ride_time).slice(0, 5)}</p>
               </div>
               <div>
