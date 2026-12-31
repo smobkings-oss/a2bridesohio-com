@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import {NextResponse} from 'next/server';
 import {db} from '../../../../../lib/db';
+import {dispatchRide} from '../../../../../lib/dispatch';
 
 export const runtime='nodejs';
 
@@ -16,10 +17,17 @@ export async function POST(req:Request){
     if(event.type==='checkout.session.completed'||event.type==='checkout.session.async_payment_succeeded'){
       const session=event.data.object as Stripe.Checkout.Session,id=session.metadata?.ride_request_id;
       if(id&&session.payment_status==='paid'){
-        const{data:ride}=await service.from('ride_requests').select('id,locked_fare_cents,stripe_checkout_session_id').eq('id',id).single();
+        const{data:ride}=await service.from('ride_requests').select('id,status,payment_status,locked_fare_cents,stripe_checkout_session_id,pickup_lat,pickup_lng,ride_tier,assigned_driver_id').eq('id',id).single();
         if(!ride||ride.stripe_checkout_session_id!==session.id||ride.locked_fare_cents!==session.amount_total||session.currency!=='usd')return NextResponse.json({error:'Payment details did not match the ride.'},{status:409});
-        const{error}=await service.from('ride_requests').update({payment_status:'paid',status:'Scheduled',payment_method:'card',stripe_payment_intent_id:String(session.payment_intent||''),paid_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',id).eq('stripe_checkout_session_id',session.id);
-        if(error)throw error;
+        const paymentFirst=ride.status==='Awaiting Payment';
+        // Never reset an assigned or canceled ride to Scheduled on a late/replayed event.
+        const update={payment_status:'paid',payment_method:'card',stripe_payment_intent_id:String(session.payment_intent||''),paid_at:new Date().toISOString(),updated_at:new Date().toISOString(),...(paymentFirst?{status:'Scheduled'}:{})};
+        if(ride.payment_status!=='paid'){
+          const{error}=await service.from('ride_requests').update(update).eq('id',id).eq('stripe_checkout_session_id',session.id).neq('payment_status','paid').eq('status',ride.status);
+          if(error)throw error;
+        }
+        // Dispatch can be retried after a webhook retry; offers use a unique ride/driver pair.
+        if(!ride.assigned_driver_id&&['Awaiting Payment','Scheduled'].includes(ride.status)) await dispatchRide(service,ride);
       }
     }else if(event.type==='checkout.session.expired'||event.type==='checkout.session.async_payment_failed'){
       const session=event.data.object as Stripe.Checkout.Session,id=session.metadata?.ride_request_id;
