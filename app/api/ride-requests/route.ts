@@ -94,9 +94,10 @@ export async function PATCH(req: Request) {
     }
     let query = db().from('ride_requests').update(patch).eq('id', input.id);
     if ('locked_fare_cents' in patch) query = query.not('payment_status', 'in', '(pending,paid)');
+    if (patch.assigned_driver_id || ['Scheduled','Assigned','En Route','Arrived','In Progress','Completed'].includes(String(patch.status))) query = query.eq('payment_status','paid');
     const {data: updated, error} = await query.select('id').maybeSingle();
     if (error) throw error;
-    if (!updated) return NextResponse.json({error: 'locked_fare_cents' in patch ? 'Fare cannot change after card payment starts or completes.' : 'Ride request not found.'}, {status: 'locked_fare_cents' in patch ? 409 : 404});
+    if (!updated) return NextResponse.json({error: 'locked_fare_cents' in patch ? 'Fare cannot change after card payment starts or completes.' : 'Ride not found or payment has not been verified.'}, {status: 'locked_fare_cents' in patch ? 409 : 404});
     return NextResponse.json({ok: true});
   } catch (error) {
     console.error('Ride update failed', error instanceof Error ? error.message : error);

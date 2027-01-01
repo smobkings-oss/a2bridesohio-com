@@ -1,6 +1,7 @@
 import type{SupabaseClient}from'@supabase/supabase-js';
 function miles(a:number,b:number,c:number,d:number){const r=3958.8,p=(x:number)=>x*Math.PI/180,v=Math.sin(p(c-a)/2)**2+Math.cos(p(a))*Math.cos(p(c))*Math.sin(p(d-b)/2)**2;return 2*r*Math.asin(Math.sqrt(v))}
 export async function dispatchRide(db:SupabaseClient,ride:any){
+  if(ride.payment_status!=='paid'||ride.status!=='Scheduled'||ride.assigned_driver_id)return;
   const{data:drivers}=await db.from('drivers').select('id,tier,status,latitude,longitude,last_location_at,last_offer_at').eq('status','Available');
   if(!drivers?.length)return;
   const slowBefore=Date.now()-30*60*1000,normal=drivers.filter(d=>d.tier!=='top'),top=drivers.filter(d=>d.tier==='top'),topSlow=top.filter(d=>!d.last_offer_at||new Date(d.last_offer_at).getTime()<slowBefore);
