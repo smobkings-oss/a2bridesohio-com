@@ -27,25 +27,20 @@ export async function POST(req:Request){
           if(error)throw error;
         }
         // Dispatch can be retried after a webhook retry; offers use a unique ride/driver pair.
-        if(!ride.assigned_driver_id&&['Awaiting Payment','Scheduled'].includes(ride.status)) await dispatchRide(service,ride);
+        const {data:confirmed,error:readError}=await service.from('ride_requests').select('id,status,payment_status,pickup_lat,pickup_lng,ride_tier,assigned_driver_id').eq('id',id).single();
+        if(readError)throw readError;
+        if(confirmed?.status==='Scheduled'&&confirmed.payment_status==='paid'&&!confirmed.assigned_driver_id) await dispatchRide(service,confirmed);
       }
     }else if(event.type==='checkout.session.expired'||event.type==='checkout.session.async_payment_failed'){
       const session=event.data.object as Stripe.Checkout.Session,id=session.metadata?.ride_request_id;
       if(id){
-        const{error}=await service.from('ride_requests').update({payment_status:event.type==='checkout.session.expired'?'unpaid':'failed',stripe_checkout_session_id:event.type==='checkout.session.expired'?null:session.id,updated_at:new Date().toISOString()}).eq('id',id).eq('stripe_checkout_session_id',session.id).eq('payment_status','pending');
+        const{error}=await service.from('ride_requests').update({payment_status:event.type==='checkout.session.expired'?'unpaid':'failed',stripe_checkout_session_id:session.id,updated_at:new Date().toISOString()}).eq('id',id).eq('stripe_checkout_session_id',session.id).eq('payment_status','pending');
         if(error)throw error;
       }
     }else if(event.type==='charge.refunded'){
       const charge=event.data.object as Stripe.Charge;
       if(typeof charge.payment_intent==='string'&&charge.refunded){
         const{error}=await service.from('ride_requests').update({payment_status:'refunded',updated_at:new Date().toISOString()}).eq('stripe_payment_intent_id',charge.payment_intent);
-        if(error)throw error;
-      }
-    }else if(event.type==='payment_intent.payment_failed'){
-      const intent=event.data.object as Stripe.PaymentIntent;
-      const rideId=intent.metadata?.ride_request_id;
-      if(rideId){
-        const{error}=await service.from('ride_requests').update({payment_status:'failed',stripe_payment_intent_id:intent.id,updated_at:new Date().toISOString()}).eq('id',rideId).neq('payment_status','paid');
         if(error)throw error;
       }
     }
